@@ -26,7 +26,7 @@ from app.services import npc_generator as gen
 from app.services import npcs
 from app.services import fight_log
 from app.services.combat_actions import tn_to_be_hit
-from app.services.combat_targets import (current_duels, knows_next_actions, knows_parry, next_phase,
+from app.services.combat_targets import (current_duels, has_iaijutsu, knows_next_actions, knows_parry, next_phase,
                                          phase_abilities, weapon_for)
 from app.services.dice import dying_threshold, is_impaired
 from app.services.per_adventure import per_adventure_abilities, remaining
@@ -306,6 +306,7 @@ def gm_state(db: Session, group: GamingGroup) -> Dict[str, Any]:
         ),
         "pcs": [{**_combatant(pc), "slot": slots["pcs"][pc.id],
                  "weapon": list(weapon_for(encounter, pc.id) or []) or None,
+                 "iaijutsu": has_iaijutsu(pc),
                  "phase_abilities": phase_abilities(encounter, pc)} for pc in pcs],
         "npcs": out_npcs,
         "actions": [_gm_action(a, names) for a in _actions(db, encounter)],

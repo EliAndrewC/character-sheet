@@ -329,6 +329,24 @@ def test_the_gm_clears_a_duel_and_bad_duels_are_refused(duel):
     assert ct.for_pc(s, pc)["duel"] is None
 
 
+def test_only_a_pc_with_iaijutsu_may_duel(fight):
+    """GM 2026-11-30: the duel picker is for PCs with the iaijutsu knack."""
+    s, enc, pc, far = fight["s"], fight["enc"], fight["pc"], fight["far"]
+    assert cv.gm_state(s, fight["g"])["pcs"][0]["iaijutsu"] is True
+    pc.knacks = {"double_attack": 1, "feint": 1}
+    s.commit()
+    assert ct.has_iaijutsu(pc) is False
+    assert cv.gm_state(s, fight["g"])["pcs"][0]["iaijutsu"] is False
+    with pytest.raises(ValueError, match="no iaijutsu"):
+        ct.set_duel(s, enc, pc.id, far.id, [pc.id])
+    ct.set_duel(s, enc, pc.id, None, [pc.id])  # clearing always works
+    pc.foreign_knacks = {"iaijutsu": 1}  # a foreign knack counts
+    s.commit()
+    assert ct.has_iaijutsu(pc) is True
+    ct.set_duel(s, enc, pc.id, far.id, [pc.id])
+    assert cv.gm_state(s, fight["g"])["duels"] == [[pc.id, far.id]]
+
+
 def test_duel_route(client, duel):
     pc, near = duel["pc"], duel["npc"]
     assert client.post(_url(duel, "/duel"), json={"pc_id": pc.id, "npc_id": near.id}).status_code == 200

@@ -13,7 +13,7 @@ from tests.e2e.helpers import create_and_apply
 pytestmark = [pytest.mark.combat]
 
 
-def _group_with_pc(page, live_server_url, pc_name, *more_pcs):
+def _group_with_pc(page, live_server_url, pc_name, *more_pcs, school="akodo_bushi"):
     """A fresh group with visible PCs in it. Returns the group id."""
     gname = "Fight-" + uuid.uuid4().hex[:8]
     page.goto(f"{live_server_url}/admin/groups")
@@ -21,7 +21,7 @@ def _group_with_pc(page, live_server_url, pc_name, *more_pcs):
     page.locator('form[action="/admin/groups/new"] button[type="submit"]').click()
     page.wait_for_load_state("networkidle")
     for name in (pc_name,) + more_pcs:
-        create_and_apply(page, live_server_url, name=name, school="akodo_bushi")
+        create_and_apply(page, live_server_url, name=name, school=school)
         page.goto(page.url + "/edit")
         page.wait_for_selector('select[name="gaming_group_id"]')
         page.locator('select[name="gaming_group_id"]').select_option(label=gname)
@@ -831,6 +831,18 @@ def test_the_gm_puts_a_pc_in_a_duel_and_their_duel_and_stance_rolls_know_the_opp
     page.locator(f'[data-testid="pc-menu-{pc["id"]}"]').click()
     page.locator(f'[data-testid="pc-duel-{pc["id"]}"]').select_option("")
     expect(page.locator(f'[data-testid="pc-dueling-{pc["id"]}"]')).to_be_hidden()
+
+
+def test_a_pc_without_iaijutsu_is_not_offered_a_duel(page, live_server_url):
+    """GM 2026-11-30: "In an iaijutsu duel with" is only for PCs with the knack."""
+    gid = _group_with_pc(page, live_server_url, "Talker", school="courtier")
+    _start_fight_with_wave_men(page, live_server_url, gid, count=1)
+    pc = _state(page, live_server_url, gid)["pcs"][0]
+    assert pc["iaijutsu"] is False
+    page.goto(f"{live_server_url}/groups/{gid}/combat")
+    page.locator(f'[data-testid="pc-menu-{pc["id"]}"]').click()
+    expect(page.locator(f'[data-testid="pc-weapon-set-{pc["id"]}"]')).to_be_visible()
+    expect(page.locator(f'[data-testid="pc-duel-{pc["id"]}"]')).to_have_count(0)
 
 
 @pytest.mark.parametrize("side", ["pc", "npc"])

@@ -264,7 +264,9 @@
                                        class="block w-full text-left px-4 py-2 hover:bg-parchment">Sheet</a>
                                     {{ can_strike('pc', 'npcs', 'pc.id', 'o.id', 'lg:left-full lg:pl-2') }}
                                     {# Whom this PC is in an iaijutsu duel with: their duel
-                                       modal and Evaluate Stance roll use that NPC (combat_targets). #}
+                                       modal and Evaluate Stance roll use that NPC (combat_targets).
+                                       Only a PC with iaijutsu (or one already in a duel, to clear it). #}
+                                    <template x-if="pc.iaijutsu || duelOf('pcs', pc.id)">
                                     <label class="block px-4 py-2 border-t border-ink/10" @click.stop>
                                         <span class="block text-ink/70 mb-1">In an iaijutsu duel with</span>
                                         <select @change="setDuel(pc, $event.target.value); open = false" :data-testid="'pc-duel-' + pc.id"
@@ -275,6 +277,7 @@
                                             </template>
                                         </select>
                                     </label>
+                                    </template>
                                     {# The weapon this PC's attacks roll damage with in this
                                        fight (combat_targets); their attack modal cannot change it. #}
                                     <div class="px-4 py-2 border-t border-ink/10" @click.stop

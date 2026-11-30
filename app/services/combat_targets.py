@@ -84,6 +84,12 @@ def duel_tn(npc: Character) -> int:
     return ((npc.starting_xp or 0) + (npc.earned_xp or 0)) // 10
 
 
+def has_iaijutsu(pc: Character) -> bool:
+    """Whether ``pc`` holds the iaijutsu knack (a school knack or a foreign
+    one): only such a PC is offered, or may be put in, a duel (GM 2026-11-30)."""
+    return bool((pc.knacks or {}).get("iaijutsu") or (pc.foreign_knacks or {}).get("iaijutsu"))
+
+
 def duel_link(encounter: Optional[Encounter], pc_id: int) -> Optional[EncounterNpc]:
     """The NPC (still fighting) this PC is in a duel with, or None."""
     npc_id = ((encounter.duels or {}) if encounter else {}).get(str(pc_id))
@@ -311,6 +317,8 @@ def set_duel(db: Session, encounter: Encounter, pc_id: Any, npc_id: Any, pcs: Li
     else:
         if _link(encounter, npc_id) is None:
             raise ValueError("that NPC is not fighting in this fight")
+        if not has_iaijutsu(db.get(Character, pc_id)):
+            raise ValueError("that character has no iaijutsu")
         duels[str(pc_id)] = npc_id
     encounter.duels = duels
     npcs.touch(encounter)
