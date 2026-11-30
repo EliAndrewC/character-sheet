@@ -415,8 +415,11 @@
     {% if not bare_page %}
     <nav class="bg-ink text-parchment px-6 py-3 shadow-lg" x-data="{ navOpen: false }">
         <div class="max-w-6xl mx-auto flex items-center justify-between relative">
-            <a href="/" class="text-xl font-bold tracking-wide hover:text-gold transition-colors">
-                L7R Character Sheets
+            {# With a centered title, a phone shows just "L7R": the full name
+               and the title used to overlap. #}
+            {% set _nav_center = self.nav_center() | trim %}
+            <a href="/" class="text-xl font-bold tracking-wide hover:text-gold transition-colors" data-testid="site-name">
+                {% if _nav_center %}<span class="sm:hidden">L7R</span><span class="hidden sm:inline">L7R Character Sheets</span>{% else %}L7R Character Sheets{% endif %}
             </a>
             {# Optional centered title (e.g. group name on the Group
                Summary page). Absolutely positioned so adding text here

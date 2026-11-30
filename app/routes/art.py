@@ -406,10 +406,13 @@ def art_crop_save(
     # Archive the previous art instead of deleting it, so an editor (or
     # the GM) can restore an earlier version from the art page. Failures
     # here are non-fatal - the new art is already in S3 and on the row.
+    # Keys are per second: art replaced within the same second has the old
+    # keys, and archiving those would move the new art away.
     try:
         art_storage.archive_art(
             bucket, region,
-            character.art_s3_key, character.headshot_s3_key,
+            *[k for k in (character.art_s3_key, character.headshot_s3_key)
+              if k not in (full_key, head_key)],
         )
         art_storage.prune_archive(char_id, bucket=bucket, region=region)
     except Exception:

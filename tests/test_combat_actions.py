@@ -150,7 +150,7 @@ def test_down_prompt_needs_the_npc_in_the_fight(world):
 # State payloads
 # ---------------------------------------------------------------------------
 
-_PUBLIC_NPC_KEYS = {"id", "name", "light_wounds", "serious_wounds", "down",
+_PUBLIC_NPC_KEYS = {"id", "name", "headshot", "slot", "light_wounds", "serious_wounds", "down",
                     "spent_dice", "unknown_dice", "tn_to_be_hit", "impaired",
                     # None unless a PC in the fight knows it (Kakita 3rd Dan, Kitsuki 4th Dan)
                     "next_action"}
@@ -171,8 +171,10 @@ def test_public_state_is_the_allow_list(world):
     assert set(state) == {"rev", "group", "encounter", "pcs", "npcs", "reach", "duels"}
     assert state["encounter"] == {"name": "Ambush", "round": 1, "phase": 0}
     assert [p["name"] for p in state["pcs"]] == ["Yudai"]  # the hidden PC is not in the fight
-    assert set(state["pcs"][0]) == {"id", "name", "light_wounds", "serious_wounds", "action_dice", "impaired",
-                                     "phase_abilities"}
+    # headshot: the art the group page already shows; slot: where the card
+    # stands in the line (npcs.line_slots). Both public (GM, 2026-11-29).
+    assert set(state["pcs"][0]) == {"id", "name", "headshot", "slot", "light_wounds", "serious_wounds",
+                                     "action_dice", "impaired", "phase_abilities"}
     (row,) = state["npcs"]
     assert set(row) == _PUBLIC_NPC_KEYS  # an NPC's rolls are not public, only its spent dice
 

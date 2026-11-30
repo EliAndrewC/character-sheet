@@ -121,6 +121,8 @@ def builder_row(facts: Dict[str, Any]) -> Dict[str, Any]:
         earned = None
     return {
         "name": facts["name"].strip()[:80],
+        # Which record it was: generate asks for its portrait by this (npc_art).
+        "slug": facts["slug"] if isinstance(facts.get("slug"), str) else "",
         "npc_type": npc_type,
         "type_note": why,
         "earned_xp": earned,

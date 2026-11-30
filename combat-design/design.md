@@ -102,6 +102,13 @@ Built 2026-10-26: gm-assistant#4 serves the raw OP facts (`GET /api/op-character
 | D46 | **OP's school maps to an NPC type**: the school is the `<male\|female> <school>` line in the record's public description. Any peasant ("peasant", "Peasantborn") is a Wave Man; Mantis + "Bushi" is a Mantis Wave-Treader (the line predates that school); no school listed plus a `Monk` tag, or membership in an Order (Bishamon, Ebisu, Daikoku...), is a Brotherhood of Shinsei Monk, and a listed school (e.g. Priest) wins. Imperials (Seppun / Hantei "Bushi") are out of scope: no Imperial school exists. Anything else unclear leaves the type blank for the GM to pick. |
 | D47 | **OP's GM info supplies the rest.** `XP: N` is EARNED XP (total 150 + N) and excludes disadvantages, which add on top: pass N as `earned_xp`. The trait lines' real advantages / disadvantages MUST be applied (`match_trait_lines`); flavor lines are ignored. "NPC numbers:" lines are recorded stats (`match_stat_lines`), costing no XP (see the recorded-stats item in CLAUDE.md). |
 
+### Round 8 (2026-11-29): headshots and the line
+
+| # | decision |
+|---|---|
+| D48 | **Every card shows a headshot**, public in both views: PCs' art is already on the group page, and an NPC's portrait is the one players see on its Obsidian Portal page. An NPC built from an OP row gets that record's portrait as its own art (`npc_art.py`, after the commit); older NPCs get it from the kebab's "Headshot from Obsidian Portal" (found by name). The URL comes from gm-assistant (`avatar_url`, gm-assistant#5), never from the browser, and is fetched through the importer's SSRF-checked fetcher. |
+| D49 | **Both sides stand in one line** ("shoulder to shoulder"). Placed by hand, not derived from "Can strike": players get no lines while they are hidden, lines go when an NPC goes down, and many-to-many reach does not say where a card stands. A card's `slot` is its top in half-card steps (`npcs.line_slots`, kept in `Encounter.standing_order["slots"]`); on a wide screen the GM drags a card to any half step, and the cards below on its side are pushed down. A phone stacks the sides and the drag only reorders. |
+
 ## 3. What exists today
 
 ### Simulator (`/host-l7r-repo/simulator`, GitHub `claude-guided-l7r-combat-simulator`, public)

@@ -12,6 +12,8 @@ first query to its commit without yielding.
 
 from __future__ import annotations
 
+import asyncio
+
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import APIRouter, Depends, Request
@@ -28,6 +30,7 @@ from app.services import npcs
 from app.services import op_characters
 from app.services.auth import can_edit_character, get_all_editors, is_admin
 from app.services.npc_backport import backport_all
+from app.services.npc_art import headshot_from_op
 from app.services.npc_names import fetch_names
 
 router = APIRouter(dependencies=[Depends(prefetch_body)])
@@ -182,9 +185,21 @@ async def generate(group_id: int, request: Request, db: Session = Depends(get_db
         return _error(str(exc))
     db.commit()
     # Only after the commit: gm-assistant can be slow or down, and the NPCs
-    # are already saved whatever it answers.
+    # are already saved whatever it answers. A row from an Obsidian Portal
+    # record also brings that record's portrait (npc_art).
+    built = iter(created)
+    from_op = []
+    for row, plan in zip(rows, plans):
+        made = [next(built) for _ in range(plan["count"])]
+        slug = row.get("op_slug")
+        if isinstance(slug, str) and slug.strip():
+            from_op += [(npc, slug.strip()) for npc in made]
+    backport, headshots = await asyncio.gather(
+        backport_all(created), asyncio.gather(*(headshot_from_op(npc, slug) for npc, slug in from_op)))
+    if from_op:
+        db.commit()
     return {"created": [{"id": c.id, "name": c.name} for c in created],
-            "backport": await backport_all(created)}
+            "backport": backport + [h for h in headshots if h["status"] != "saved"]}
 
 
 # ---------------------------------------------------------------------------
@@ -202,13 +217,14 @@ async def standing_order(group_id: int, request: Request, db: Session = Depends(
     if encounter is None:
         return _error("No fight in progress", 409)
     body = await _body(request)
-    side = body.get("side")
-    members = (
-        [pc.id for pc in combat_view.visible_pcs(db, group)] if side == "pcs"
-        else [link.character_id for link in encounter.npcs]
-    )
+    pcs = [pc.id for pc in combat_view.visible_pcs(db, group)]
+    npc_ids = [link.character_id for link in encounter.npcs]
     try:
-        npcs.set_standing_order(db, encounter, side, body.get("ids"), members)
+        if "slots" in body:  # the line: where every card stands (npcs.set_line)
+            npcs.set_line(db, encounter, body["slots"], pcs, npc_ids)
+        else:
+            side = body.get("side")
+            npcs.set_standing_order(db, encounter, side, body.get("ids"), pcs if side == "pcs" else npc_ids)
     except ValueError as exc:
         return _error(str(exc))
     db.commit()
@@ -393,6 +409,26 @@ async def rebuild(group_id: int, npc_id: int, request: Request, db: Session = De
     db.commit()
     return {"earned_xp": npc.earned_xp, "combat_share": npc.npc_generation["combat_share"],
             "backport": await backport_all([npc])}
+
+
+@router.post("/groups/{group_id}/combat/npcs/{npc_id}/headshot")
+async def headshot(group_id: int, npc_id: int, request: Request, db: Session = Depends(get_db)):
+    """Give an NPC the portrait of its Obsidian Portal record, looked up by
+    ``ref`` (a link, slug or name; the NPC's own name when absent). For NPCs
+    built before generate brought portraits, and for a new portrait."""
+    _, group, err = _load(db, group_id, request)
+    if err:
+        return err
+    npc = _npc(db, group, npc_id)
+    if npc is None:
+        return _error("Not found", 404)
+    body = await _body(request)
+    ref = str(body.get("ref") or "").strip() or npc.name
+    outcome = await headshot_from_op(npc, ref)
+    if outcome["status"] != "saved":
+        return JSONResponse({"error": outcome["message"], "headshot": outcome}, status_code=400)
+    db.commit()
+    return {"headshot": outcome}
 
 
 @router.post("/groups/{group_id}/combat/npcs/{npc_id}/rename")

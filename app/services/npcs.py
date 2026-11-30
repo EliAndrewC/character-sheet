@@ -263,7 +263,86 @@ def set_standing_order(db: Session, encounter: Encounter, side: str, ids: Any,
         raise ValueError("ids must be a list of character ids")
     if len(ids) != len(set(ids)) or set(ids) != set(members):
         raise ValueError("the order must name everyone on that side, once")
-    encounter.standing_order = {**(encounter.standing_order or {}), side: ids}
+    saved = encounter.standing_order or {}
+    # The side keeps the places it stood in (its stagger against the other
+    # side), now taken in the new order.
+    slots = {k: dict(v) for k, v in (saved.get("slots") or {}).items()}
+    if slots.get(side):
+        old = sorted(slots[side].values())
+        if len(old) == len(ids):
+            slots[side] = {str(i): s for i, s in zip(ids, old)}
+        else:
+            slots.pop(side)
+    encounter.standing_order = {**saved, side: ids, "slots": slots}
+    touch(encounter)
+    db.flush()
+
+
+# ---------------------------------------------------------------------------
+# The line: where each card stands, in half-card steps (shoulder to shoulder)
+# ---------------------------------------------------------------------------
+# Both sides stand in one line down the page. A card's ``slot`` is its top in
+# half-card steps, and a card is two steps tall, so an NPC at slot 1 stands
+# between the PCs at 0 and 2. Two cards of one side never overlap (their
+# slots differ by 2 or more), and a step that no card covers is removed, so
+# the line has no empty rows and starts at 0. With nothing saved, each side
+# stacks from the top (slots 0, 2, 4, ...), which is the plain two columns.
+
+def _compress(sides: Dict[str, Dict[int, int]]) -> Dict[str, Dict[int, int]]:
+    rows = sorted({r for side in sides.values() for s in side.values() for r in (s, s + 1)})
+    rank = {r: i for i, r in enumerate(rows)}
+    return {name: {cid: rank[s] for cid, s in side.items()} for name, side in sides.items()}
+
+
+def line_slots(encounter: Optional[Encounter], pcs: Sequence[int], npc_ids: Sequence[int]) -> Dict[str, Dict[int, int]]:
+    """``{"pcs": {id: slot}, "npcs": {id: slot}}`` for these members. Those
+    with a saved place stand in it, top to bottom; a member with none (joined
+    since; given in standing order) stands below the rest of their side, and
+    one whose saved place would overlap the card above stands just below it."""
+    saved = ((encounter.standing_order or {}).get("slots") or {}) if encounter else {}
+    out: Dict[str, Dict[int, int]] = {}
+    for side, ids in (("pcs", pcs), ("npcs", npc_ids)):
+        mine = {k: v for k, v in (saved.get(side) or {}).items() if isinstance(v, int)}
+        known = sorted((c for c in ids if str(c) in mine), key=lambda c: mine[str(c)])
+        last, placed = -2, {}
+        for cid in known + [c for c in ids if str(c) not in mine]:
+            want = mine.get(str(cid))
+            last = want if isinstance(want, int) and want >= last + 2 else last + 2
+            placed[cid] = last
+        out[side] = placed
+    return _compress(out)
+
+
+def set_line(db: Session, encounter: Encounter, slots: Any,
+             pcs: Sequence[int], npc_ids: Sequence[int]) -> None:
+    """Save where every card stands: ``slots`` is ``{"pcs": {id: slot},
+    "npcs": {id: slot}}`` naming exactly each side's members, with no two
+    cards of one side overlapping. Each side's standing order follows."""
+    if not isinstance(slots, dict) or set(slots) != set(ORDER_SIDES):
+        raise ValueError("slots must give both sides")
+    clean: Dict[str, Dict[int, int]] = {}
+    for side, members in (("pcs", pcs), ("npcs", npc_ids)):
+        given = slots[side]
+        if not isinstance(given, dict):
+            raise ValueError("each side's slots must map character ids to places")
+        try:
+            placed = {int(k): v for k, v in given.items()}
+        except ValueError:
+            raise ValueError("each side's slots must map character ids to places")
+        if set(placed) != set(members):
+            raise ValueError("the line must name everyone on that side, once")
+        if not all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 1000 for v in placed.values()):
+            raise ValueError("a place is a whole number from 0")
+        ordered = sorted(placed.values())
+        if any(b - a < 2 for a, b in zip(ordered, ordered[1:])):
+            raise ValueError("two cards on one side cannot stand in the same place")
+        clean[side] = placed
+    clean = _compress(clean)
+    order = {side: sorted(clean[side], key=lambda c: clean[side][c]) for side in ORDER_SIDES}
+    encounter.standing_order = {
+        **(encounter.standing_order or {}), **order,
+        "slots": {side: {str(c): s for c, s in clean[side].items()} for side in ORDER_SIDES},
+    }
     touch(encounter)
     db.flush()
 

@@ -236,6 +236,7 @@
             row.names = [r.op.name];
             row.traits = r.op.traits;
             row.recorded = r.op.recorded;
+            if (r.op.slug) row.op_slug = r.op.slug;  // the server fetches its portrait
           }
           return row;
         });
@@ -264,6 +265,10 @@
       },
 
       // ---- NPC card controls ----
+      // The portrait of the NPC's Obsidian Portal record, found by its name.
+      headshotFromOp: async function (npc) {
+        await this.post("/npcs/" + npc.id + "/headshot", {});
+      },
       setStatus: async function (npc, status, closeAfter) {
         var data = await this.post("/npcs/" + npc.id + "/status", { status: status });
         if (data !== null && closeAfter) this.closeDialog();
@@ -412,15 +417,37 @@
         });
       },
 
+      // ---- the line: where each card stands ----
+      // Both sides stand in one line down the page (npcs.line_slots): a
+      // card's slot is its top in half-card steps and a card is two steps
+      // tall, so an NPC at slot 1 stands between the PCs at 0 and 2. On a
+      // wide screen the arena is one grid and the sections are
+      // display:contents, so a card's grid-row is its slot (row 1 holds the
+      // headings). Inline style, not a class: a built class name is purged.
+      cardStyle: function (side, c) {
+        return "grid-row: " + ((c.slot || 0) + 2) + " / span 2; grid-column: " + (side === "pcs" ? 1 : 3);
+      },
+
       // ---- standing order: the GM drags a card by its grip ----
-      // Pointer events (mouse and touch alike). Each side reorders only
-      // within its own column: the move compares the pointer with the cards
-      // of the side being dragged, so a PC can never land among the NPCs.
+      // Pointer events (mouse and touch alike). Each side moves only within
+      // its own column, so a PC can never land among the NPCs. On a wide
+      // screen the drag places the card anywhere in the line, half a card
+      // at a time (shoulder to shoulder with the other side); stacked on a
+      // narrow one, it only reorders its side.
       startDrag: function (event, side, id) {
         if (!this.gm) return;
         event.preventDefault();
         var self = this;
-        this.drag = { side: side, id: id };
+        var el = event.target.closest("[data-order-id]");
+        this.drag = { side: side, id: id, line: window.innerWidth >= 1024,
+                      offset: el ? event.clientY - el.getBoundingClientRect().top : 0 };
+        // The line as it stood when the drag began: every move is placed
+        // against THAT, or the card below, pushed ahead of the pointer,
+        // could never be passed.
+        if (this.drag.line) {
+          this.drag.base = this.lineSlots();
+          this.drag.rows = this.slotTops();
+        }
         var move = function (e) { self.dragTo(e.clientY); };
         var up = function () {
           window.removeEventListener("pointermove", move);
@@ -435,6 +462,7 @@
       dragTo: function (y) {
         var d = this.drag;
         if (!d) return;
+        if (d.line) return this.dragInLine(y);
         var list = this.state[d.side];
         var from = list.findIndex(function (c) { return c.id === d.id; });
         // The new place is how many OTHER cards on this side sit above the pointer.
@@ -452,12 +480,60 @@
         var self = this;
         this.$nextTick(function () { self.drawReach(); });
       },
+      // Each slot's row top, relative to the arena (row 1 holds the headings),
+      // from the grid's own track sizes.
+      slotTops: function () {
+        var css = window.getComputedStyle(this.$refs.arena);
+        var rows = css.gridTemplateRows.split(" ").map(parseFloat).filter(function (n) { return !isNaN(n); });
+        var gap = parseFloat(css.rowGap) || 0;
+        var tops = [], at = 0;
+        rows.forEach(function (h, r) {
+          if (r >= 1) tops.push(at);
+          at += h + gap;
+        });
+        tops.push(at);  // just past the end
+        return tops;
+      },
+      // The slot whose row top (as the drag began) is nearest the dragged card's top.
+      dragInLine: function (y) {
+        var d = this.drag;
+        var want = y - d.offset - this.$refs.arena.getBoundingClientRect().top;
+        var best = 0, bestDist = Infinity;
+        d.rows.forEach(function (top, slot) {
+          var dist = Math.abs(want - top);
+          if (dist < bestDist) { bestDist = dist; best = slot; }
+        });
+        var slots = window.L7RCombatLine.place(d.base, d.side, d.id, best);
+        if (!this.lineChanged(slots)) return;
+        var self = this;
+        ["pcs", "npcs"].forEach(function (side) {
+          self.state[side].forEach(function (c) { c.slot = slots[side][c.id]; });
+          // The page order follows the line (the stacked narrow layout, tests).
+          self.state[side].sort(function (a, b) { return a.slot - b.slot; });
+        });
+        d.moved = true;
+        this.$nextTick(function () { self.drawReach(); });
+      },
+      lineChanged: function (slots) {
+        var self = this;
+        return ["pcs", "npcs"].some(function (side) {
+          return self.state[side].some(function (c) { return c.slot !== slots[side][c.id]; });
+        });
+      },
+      lineSlots: function () {
+        var out = { pcs: {}, npcs: {} }, self = this;
+        ["pcs", "npcs"].forEach(function (side) {
+          self.state[side].forEach(function (c) { out[side][c.id] = c.slot || 0; });
+        });
+        return out;
+      },
       endDrag: async function () {
         var d = this.drag;
         this.drag = null;
         if (!d || !d.moved) return;
-        var ids = this.state[d.side].map(function (c) { return c.id; });
-        var data = await this.post("/order", { side: d.side, ids: ids });
+        var data = d.line
+          ? await this.post("/order", { slots: this.lineSlots() })
+          : await this.post("/order", { side: d.side, ids: this.state[d.side].map(function (c) { return c.id; }) });
         if (data === null) await this.refresh();
       },
 

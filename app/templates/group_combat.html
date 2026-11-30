@@ -7,6 +7,19 @@
 {% block nav_new_character %}{% endblock %}
 
 {% block content %}
+{# The card's headshot (or a same-size placeholder, so cards line up), left of
+   everything else on it. ``who``: pc or npc. #}
+{% macro headshot(who) %}
+<div class="shrink-0 w-12 h-16 rounded overflow-hidden bg-ink/5 border border-ink/10 flex items-center justify-center"
+     :data-testid="'{{ who }}-headshot-' + {{ who }}.id">
+    <template x-if="{{ who }}.headshot">
+        <img :src="{{ who }}.headshot" alt="" class="w-full h-full object-cover" loading="lazy">
+    </template>
+    <template x-if="!{{ who }}.headshot">
+        <span class="text-lg font-semibold text-ink/30 select-none" x-text="({{ who }}.name || '?').charAt(0)"></span>
+    </template>
+</div>
+{% endmacro %}
 {# The SW count for combatant ``who`` (an Alpine variable: pc or npc).
    Impaired (serious wounds at least Earth) turns it orange with a tooltip,
    in both views - players may know who is Impaired. #}
@@ -169,8 +182,11 @@
     {# ---------------- Combatants ---------------- #}
     {# The two sides. While striking lines are drawn, a strip between the
        columns carries them (drawReach in combat_page.js). #}
-    <div x-ref="arena" class="relative grid grid-cols-1 gap-5" data-testid="combat-arena"
-         :class="reachShown() ? 'lg:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1fr)]' : 'lg:grid-cols-2'">
+    {# Wide screens: ONE grid, the sections display:contents, so both sides'
+       cards share its rows and each card's grid-row is where it stands in
+       the line (cardStyle in combat_page.js; row 1 holds the headings). #}
+    <div x-ref="arena" class="relative grid grid-cols-1 gap-y-5 lg:gap-y-3 lg:gap-x-0 lg:items-start" data-testid="combat-arena"
+         :class="reachShown() ? 'lg:grid-cols-[minmax(0,1fr)_9.5rem_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)_1.25rem_minmax(0,1fr)]'">
         <svg x-ref="reachSvg" data-testid="reach-lines" aria-hidden="true"
              class="absolute inset-0 w-full h-full hidden pointer-events-none overflow-visible z-10"
              :class="reachShown() ? 'lg:block' : ''"></svg>
@@ -184,17 +200,20 @@
             </div>
         </template>
         {# PCs #}
-        <section class="space-y-3" data-testid="pc-section" data-order-side="pcs">
-            <h2 class="font-bold text-ink">Player characters</h2>
-            <p x-show="state.pcs.length === 0" class="text-sm text-ink/60">No visible characters in this group.</p>
+        <section class="space-y-3 lg:space-y-0 lg:contents" data-testid="pc-section" data-order-side="pcs">
+            <h2 class="font-bold text-ink" style="grid-row: 1; grid-column: 1">Player characters</h2>
+            <p x-show="state.pcs.length === 0" class="text-sm text-ink/60" style="grid-row: 2; grid-column: 1">No visible characters in this group.</p>
             <template x-for="pc in state.pcs" :key="'pc' + pc.id">
-                <div class="bg-white rounded-lg shadow border border-ink/10 p-3 space-y-2" :data-testid="'pc-card-' + pc.id"
-                     :data-order-id="pc.id" :class="drag && drag.side === 'pcs' && drag.id === pc.id ? 'ring-2 ring-accent' : ''">
+                <div class="bg-white rounded-lg shadow border border-ink/10 p-3 flex items-start gap-3" :data-testid="'pc-card-' + pc.id"
+                     :data-order-id="pc.id" :data-slot="pc.slot" :style="cardStyle('pcs', pc)"
+                     :class="drag && drag.side === 'pcs' && drag.id === pc.id ? 'ring-2 ring-accent' : ''">
+                    {{ headshot('pc') }}
+                    <div class="flex-1 min-w-0 space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span class="flex items-center gap-2 min-w-0">
                             <template x-if="gm">
                                 <button type="button" @pointerdown="startDrag($event, 'pcs', pc.id)" :data-testid="'pc-grip-' + pc.id"
-                                        title="Drag to change the order they stand in" aria-label="Drag to reorder"
+                                        title="Drag to move where they stand in the line" aria-label="Drag to move"
                                         class="cursor-grab touch-none select-none text-ink/30 hover:text-ink leading-none">&#10303;</button>
                             </template>
                             <a :href="'/characters/' + pc.id" target="_blank" rel="noopener" :data-testid="'pc-name-' + pc.id"
@@ -204,8 +223,18 @@
                         {# The GM's options; a player gets the menu for their own PC
                            only for what is theirs to choose (a Kitsune's blessing,
                            a Kakita's phase-0 options). #}
+                        {# Players: wounds ride the name line, right-aligned, wrapping below when narrow. #}
+                        <template x-if="!gm">
+                            <span class="ml-auto text-sm text-ink/80 whitespace-nowrap" :data-testid="'pc-public-stats-' + pc.id">
+                                <span class="text-ink/50">LW</span> <b :data-testid="'pc-lw-' + pc.id" x-text="pc.light_wounds"></b>
+                                <span class="text-ink/30 mx-1">&middot;</span>
+                                {{ sw_count('pc') }}
+                            </span>
+                        </template>
+                        {# After the wounds: with two ml-auto items the free space would
+                           split between them and leave the kebab mid-card. #}
                         <template x-if="state.encounter && (gm || (pc.mine && (optionalBlessing(pc) || pc.kakita)))">
-                            <div class="relative ml-auto" x-data="{ open: false }" @click.outside="open = false">
+                            <div class="relative" :class="gm ? 'ml-auto' : ''" x-data="{ open: false }" @click.outside="open = false">
                                 <button type="button" @click="open = !open" :data-testid="'pc-menu-' + pc.id"
                                         title="Options" aria-label="Options"
                                         class="btn-ghost rounded leading-none font-bold px-2 py-1 text-xl">&#8942;</button>
@@ -231,6 +260,8 @@
                                     <div>
                                     <button type="button" @click="open = false; openRoller(pc, null, $event, 'initiative')" :data-testid="'pc-init-' + pc.id"
                                             class="block w-full text-left px-4 py-2 hover:bg-parchment">Roll initiative</button>
+                                    <a :href="pc.sheet_url" target="_blank" rel="noopener" @click="open = false" :data-testid="'pc-sheet-' + pc.id"
+                                       class="block w-full text-left px-4 py-2 hover:bg-parchment">Sheet</a>
                                     {{ can_strike('pc', 'npcs', 'pc.id', 'o.id', 'lg:left-full lg:pl-2') }}
                                     {# Whom this PC is in an iaijutsu duel with: their duel
                                        modal and Evaluate Stance roll use that NPC (combat_targets). #}
@@ -266,14 +297,6 @@
                                     </template>
                                 </div>
                             </div>
-                        </template>
-                        {# Players: wounds ride the name line, right-aligned, wrapping below when narrow. #}
-                        <template x-if="!gm">
-                            <span class="ml-auto text-sm text-ink/80 whitespace-nowrap" :data-testid="'pc-public-stats-' + pc.id">
-                                <span class="text-ink/50">LW</span> <b :data-testid="'pc-lw-' + pc.id" x-text="pc.light_wounds"></b>
-                                <span class="text-ink/30 mx-1">&middot;</span>
-                                {{ sw_count('pc') }}
-                            </span>
                         </template>
                     </div>
                     <div class="flex flex-wrap items-center gap-1" :data-testid="'pc-dice-' + pc.id">
@@ -347,24 +370,26 @@
                     {# Narrow screens stack the columns, so no lines: say it instead. #}
                     <p x-show="reachNames('pcs', pc.id).length" class="lg:hidden text-xs text-ink/70" :data-testid="'pc-reach-' + pc.id"
                        x-text="'Can strike: ' + reachNames('pcs', pc.id).join(', ')"></p>
+                    </div>
                 </div>
             </template>
         </section>
-        <div x-show="reachShown()" class="hidden lg:block" aria-hidden="true"></div>
 
         {# NPCs #}
-        <section class="space-y-3" data-testid="npc-section" data-order-side="npcs">
-            <h2 class="font-bold text-ink">Opponents</h2>
-            <p x-show="state.encounter && state.npcs.length === 0" class="text-sm text-ink/60">No opponents yet.</p>
+        <section class="space-y-3 lg:space-y-0 lg:contents" data-testid="npc-section" data-order-side="npcs">
+            <h2 class="font-bold text-ink" style="grid-row: 1; grid-column: 3">Opponents</h2>
+            <p x-show="state.encounter && state.npcs.length === 0" class="text-sm text-ink/60" style="grid-row: 2; grid-column: 3">No opponents yet.</p>
             <template x-for="npc in state.npcs" :key="'npc' + npc.id">
-                <div class="bg-white rounded-lg shadow border border-ink/10 p-3 space-y-2"
+                <div class="bg-white rounded-lg shadow border border-ink/10 p-3 flex items-start gap-3"
                      :class="(npc.down || (npc.status && npc.status !== 'fighting') ? 'opacity-60 ' : '') + (drag && drag.side === 'npcs' && drag.id === npc.id ? 'ring-2 ring-accent' : '')"
-                     :data-testid="'npc-card-' + npc.id" :data-order-id="npc.id">
+                     :data-testid="'npc-card-' + npc.id" :data-order-id="npc.id" :data-slot="npc.slot" :style="cardStyle('npcs', npc)">
+                    {{ headshot('npc') }}
+                    <div class="flex-1 min-w-0 space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <div class="min-w-0 flex items-center gap-2">
                             <template x-if="gm">
                                 <button type="button" @pointerdown="startDrag($event, 'npcs', npc.id)" :data-testid="'npc-grip-' + npc.id"
-                                        title="Drag to change the order they stand in" aria-label="Drag to reorder"
+                                        title="Drag to move where they stand in the line" aria-label="Drag to move"
                                         class="cursor-grab touch-none select-none text-ink/30 hover:text-ink leading-none">&#10303;</button>
                             </template>
                             {# GM: the build is a tooltip on the name. #}
@@ -413,6 +438,9 @@
                                             class="block w-full text-left px-4 py-2 hover:bg-parchment">Rename</button>
                                     <a :href="npc.sheet_url" target="_blank" :data-testid="'npc-sheet-' + npc.id"
                                        class="block w-full text-left px-4 py-2 hover:bg-parchment">Sheet</a>
+                                    <button type="button" @click="headshotFromOp(npc)" :disabled="busy" :data-testid="'npc-headshot-op-' + npc.id"
+                                            title="Use the portrait from this NPC's Obsidian Portal page, found by its name"
+                                            class="block w-full text-left px-4 py-2 hover:bg-parchment">Headshot from Obsidian Portal</button>
                                     <button type="button" @click="removeNpc(npc)" :data-testid="'npc-remove-' + npc.id"
                                             class="block w-full text-left px-4 py-2 hover:bg-parchment">Leave fight</button>
                                     {{ can_strike('npc', 'pcs', 'o.id', 'npc.id', 'lg:right-full lg:pr-2') }}
@@ -500,6 +528,7 @@
                        x-text="'In an iaijutsu duel with ' + duelName('npcs', npc.id)"></p>
                     <p x-show="reachNames('npcs', npc.id).length" class="lg:hidden text-xs text-ink/70" :data-testid="'npc-reach-' + npc.id"
                        x-text="'Can strike: ' + reachNames('npcs', npc.id).join(', ')"></p>
+                    </div>
                 </div>
             </template>
         </section>
@@ -702,5 +731,6 @@
     </template>
 </div>
 
+<script src="/static/js/combat_line.js?v={{ static_v('js/combat_line.js') }}"></script>
 <script src="/static/js/combat_page.js?v={{ static_v('js/combat_page.js') }}"></script>
 {% endblock %}

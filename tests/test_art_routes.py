@@ -21,7 +21,7 @@ import pytest
 from PIL import Image
 
 from app.models import Character, User as UserModel
-from app.services import art_jobs
+from app.services import art_jobs, art_storage
 
 
 USER_ID = "183026066498125825"  # owner / admin in conftest
@@ -513,6 +513,22 @@ class TestCropSave:
         refreshed = _refresh(client, char.id)
         assert refreshed.art_s3_key != "old_full"
         assert refreshed.headshot_s3_key != "old_head"
+
+    def test_art_replaced_within_the_second_is_not_archived_away(self, client, s3_client, monkeypatch):
+        """Art keys are per second, so saving again in the same second
+        reuses the live keys; archiving "the old art" then deleted the new."""
+        keys = ("character_art/1/full-x.webp", "character_art/1/head-x.webp")
+        monkeypatch.setattr(art_storage, "make_art_keys", lambda cid, now=None: keys)
+        char = _make_character(client, art_s3_key=keys[0], headshot_s3_key=keys[1])
+        sid = self._upload(client, char.id)
+        client.post(
+            f"/characters/{char.id}/art/crop/{sid}",
+            data={"x": 10, "y": 10, "w": 300, "h": 400},
+            follow_redirects=False,
+        )
+        assert s3_client.delete_object.call_count == 0
+        assert s3_client.copy_object.call_count == 0
+        assert _refresh(client, char.id).headshot_s3_key == keys[1]
 
     def test_art_change_does_not_flip_is_published(self, client, s3_client):
         """Art is metadata - saving art must not create a Draft or flip

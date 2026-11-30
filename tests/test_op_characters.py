@@ -105,6 +105,11 @@ def test_builder_row_tolerates_missing_lists():
                           "trait_lines": None, "stat_lines": [3]})
     assert row["name"] == "Hideki" and row["npc_type"] is None
     assert row["recorded"] == {} and row["ignored"] == [] and row["trait_names"] == []
+    assert row["slug"] == ""
+
+
+def test_builder_row_names_the_record_for_its_portrait():
+    assert op.builder_row(FUMITAKE)["slug"] == "tsuruchi-fumitake"
 
 
 # ---------------------------------------------------------------------------

@@ -530,7 +530,7 @@ def test_gm_draws_striking_lines_players_see_them_and_the_gm_can_hide_them(page,
     page.set_viewport_size({"width": 1280, "height": 900})
     pcs, npcs = [int(i) for i in _names(page, "pcs")], [int(i) for i in _names(page, "npcs")]
     arena = page.locator('[data-testid="combat-arena"]')
-    assert "lg:grid-cols-2" in arena.get_attribute("class")  # no strip until there is a line
+    assert "9.5rem" not in arena.get_attribute("class")  # no strip until there is a line
 
     # From an NPC's kebab: Can strike > a PC.
     page.locator(f'[data-testid="npc-menu-{npcs[0]}"]').click()
@@ -545,7 +545,7 @@ def test_gm_draws_striking_lines_players_see_them_and_the_gm_can_hide_them(page,
     page.locator(f'[data-testid="pc-card-{pcs[1]}"] [data-testid="reach-{pcs[1]}-{npcs[0]}"]').check()
     page.wait_for_selector(f'[data-testid="reach-line-{pcs[1]}-{npcs[0]}"]', state="attached")
     page.mouse.click(5, 5)
-    assert "lg:grid-cols-2" not in arena.get_attribute("class")
+    assert "9.5rem" in arena.get_attribute("class")
 
     page_anon.set_viewport_size({"width": 1280, "height": 900})
     page_anon.goto(f"{live_server_url}/groups/{gid}/combat")
@@ -1198,3 +1198,112 @@ def test_everyone_sees_the_next_action_a_kakita_3rd_dan_knows(page, page_anon, l
     page.request.post(f"{live_server_url}/groups/{gid}/combat/reach",
                       data={"pc_id": pc["id"], "npc_id": npc["id"], "on": False})
     expect(nxt).to_have_count(0, timeout=10000)  # the page polls every 4s
+
+
+# ---------------------------------------------------------------------------
+# Headshots, the PC kebab, and the line (2026-11-29)
+# ---------------------------------------------------------------------------
+
+def _box(page, testid):
+    return page.locator(f'[data-testid="{testid}"]').bounding_box()
+
+
+def test_cards_show_headshots_or_a_placeholder(page, page_anon, live_server_url):
+    """Every card has a headshot left of its name: the character's art, or a
+    same-size placeholder with its initial (NPCs without a portrait)."""
+    from tests.e2e.test_character_art_display import _upload_and_save_art
+
+    gid = _group_with_pc(page, live_server_url, "ArtPC")
+    npc_id = _start_fight_with_wave_men(page, live_server_url, gid)
+    pc_id = _state(page, live_server_url, gid)["pcs"][0]["id"]
+    _upload_and_save_art(page, f"{live_server_url}/characters/{pc_id}")
+    for viewer in (page, page_anon):
+        viewer.set_viewport_size({"width": 1280, "height": 900})
+        viewer.goto(f"{live_server_url}/groups/{gid}/combat")
+        img = viewer.locator(f'[data-testid="pc-headshot-{pc_id}"] img')
+        img.wait_for()
+        viewer.wait_for_function("el => el.complete && el.naturalWidth > 0", arg=img.element_handle())
+        holder = viewer.locator(f'[data-testid="npc-headshot-{npc_id}"]')
+        assert holder.locator("img").count() == 0
+        assert holder.inner_text().strip() == "W"  # "Wave Man 1"
+        pc_head, npc_head = _box(viewer, f"pc-headshot-{pc_id}"), _box(viewer, f"npc-headshot-{npc_id}")
+        assert (pc_head["width"], pc_head["height"]) == (npc_head["width"], npc_head["height"])
+        assert pc_head["x"] + pc_head["width"] <= _box(viewer, f"pc-name-{pc_id}")["x"]
+
+
+def test_the_gms_pc_kebab_opens_the_sheet(page, live_server_url):
+    gid = _group_with_pc(page, live_server_url, "SheetPC")
+    _start_fight_with_wave_men(page, live_server_url, gid)
+    pc_id = _state(page, live_server_url, gid)["pcs"][0]["id"]
+    page.locator(f'[data-testid="pc-menu-{pc_id}"]').click()
+    link = page.locator(f'[data-testid="pc-sheet-{pc_id}"]')
+    expect(link).to_be_visible()
+    assert link.get_attribute("href") == f"/characters/{pc_id}"
+    assert link.get_attribute("target") == "_blank"
+    with page.context.expect_page() as new_tab:
+        link.click()
+    new_tab.value.wait_for_load_state()
+    assert new_tab.value.url.endswith(f"/characters/{pc_id}")
+
+
+def test_player_view_kebab_sits_at_the_top_right(page, live_server_url):
+    """In the Player view a PC's kebab comes after its wounds, at the card's
+    right edge on the name line. Two ml-auto items used to split the free
+    space and leave it halfway across the card."""
+    gid, pc, _ = _school_pc_in_fight(page, live_server_url, "KebabSpot", "kakita_duelist")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{live_server_url}/groups/{gid}/combat?view=player")
+    kebab = page.locator(f'[data-testid="pc-menu-{pc["id"]}"]')
+    kebab.wait_for()
+    card, k = _box(page, f'pc-card-{pc["id"]}'), kebab.bounding_box()
+    assert card["x"] + card["width"] - (k["x"] + k["width"]) < 20  # the card's padding, no more
+    stats = _box(page, f'pc-public-stats-{pc["id"]}')
+    assert stats["x"] + stats["width"] <= k["x"] + 1
+    assert _same_line(page, f'[data-testid="pc-name-{pc["id"]}"]', f'[data-testid="pc-menu-{pc["id"]}"]')
+
+
+def _mid(box):
+    return box["y"] + box["height"] / 2
+
+
+def test_gm_staggers_the_line_shoulder_to_shoulder(page, page_anon, live_server_url):
+    """Dragging an NPC half a card down puts it between two PCs and pushes
+    the NPCs below it down too; it persists, players see the same line,
+    and a narrow screen still stacks the sides without overflow."""
+    gid = _group_with_pc(page, live_server_url, "LineA", "LineB", "LineC")
+    _start_fight_with_wave_men(page, live_server_url, gid, count=2)
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    page.reload()
+    pcs, npcs = _names(page, "pcs"), _names(page, "npcs")
+    page.wait_for_selector(f'[data-testid="npc-grip-{npcs[0]}"]')
+    a, b = _box(page, f"pc-card-{pcs[0]}"), _box(page, f"pc-card-{pcs[1]}")
+    grip = _box(page, f"npc-grip-{npcs[0]}")
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + (b["y"] - a["y"]) / 2, steps=8)
+    page.mouse.up()
+    page.wait_for_function(f"document.querySelector('[data-testid=\"npc-card-{npcs[1]}\"]').dataset.slot === '3'")
+
+    def check(viewer):
+        cards = {k: _box(viewer, k) for k in
+                 [f"pc-card-{i}" for i in pcs] + [f"npc-card-{i}" for i in npcs]}
+        assert _mid(cards[f"pc-card-{pcs[0]}"]) < _mid(cards[f"npc-card-{npcs[0]}"]) < _mid(cards[f"pc-card-{pcs[1]}"])
+        assert _mid(cards[f"pc-card-{pcs[1]}"]) < _mid(cards[f"npc-card-{npcs[1]}"]) < _mid(cards[f"pc-card-{pcs[2]}"])
+        slots = viewer.locator("[data-slot]").evaluate_all("els => els.map(e => e.dataset.slot)")
+        assert sorted(slots) == ["0", "1", "2", "3", "4"]
+
+    page.wait_for_timeout(300)
+    page.reload()
+    page.wait_for_selector(f'[data-testid="npc-card-{npcs[1]}"]')
+    check(page)
+    state = _state(page, live_server_url, gid)
+    assert [n["slot"] for n in state["npcs"]] == [1, 3]
+    page_anon.set_viewport_size({"width": 1280, "height": 1000})
+    page_anon.goto(f"{live_server_url}/groups/{gid}/combat")
+    page_anon.wait_for_selector(f'[data-testid="npc-card-{npcs[1]}"]')
+    check(page_anon)
+    # Narrow: the PC section, then the NPC section, nothing off the side.
+    page_anon.set_viewport_size({"width": 360, "height": 900})
+    assert page_anon.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert _box(page_anon, f"pc-card-{pcs[2]}")["y"] < _box(page_anon, f"npc-card-{npcs[0]}")["y"]

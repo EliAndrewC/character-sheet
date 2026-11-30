@@ -766,3 +766,23 @@ def test_archery_modal_fits_at_phone_width(page, live_server_url):
     box = inputs.bounding_box()
     assert box["x"] >= 0 and box["x"] + box["width"] <= PHONE["width"]
     _assert_no_horizontal_overflow(page)
+
+
+def test_a_centered_nav_title_does_not_overlap_the_site_name_on_a_phone(page, live_server_url):
+    """Pages with a centered title (a group's pages) show just "L7R" on a
+    phone; the full site name and the title used to overlap."""
+    from tests.e2e.test_combat import _group_with_pc
+
+    gid = _group_with_pc(page, live_server_url, "NavPC")
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.goto(f"{live_server_url}/groups/{gid}/combat")
+    name = page.locator('[data-testid="site-name"]')
+    title = page.locator('[data-testid="group-nav-link"]')
+    assert name.inner_text().strip() == "L7R"
+    n, t = name.bounding_box(), title.bounding_box()
+    assert n["x"] + n["width"] <= t["x"]
+    page.set_viewport_size({"width": 1280, "height": 800})
+    assert name.inner_text().strip() == "L7R Character Sheets"
+    page.goto(live_server_url)  # no centered title: the full name everywhere
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert page.locator('[data-testid="site-name"]').inner_text().strip() == "L7R Character Sheets"

@@ -15,6 +15,7 @@ could have changed (the encounter's own ``rev`` plus every combatant's
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional, Set
 
 from sqlalchemy import func
@@ -56,8 +57,33 @@ def _actions(db: Session, encounter: Optional[Encounter]) -> List[EncounterActio
 
 def _rev(encounter: Optional[Encounter], people: List[Character]) -> str:
     parts = [f"{encounter.id}.{encounter.rev}" if encounter else "none"]
-    parts += [f"{c.id}.{c.tracking_rev or 0}" for c in people]
+    # New art moves it too: the cards show headshots.
+    parts += [f"{c.id}.{c.tracking_rev or 0}" + (f".{int(c.art_updated_at.timestamp())}" if c.art_updated_at else "")
+              for c in people]
     return "-".join(parts)
+
+
+# A headshot URL is presigned (art_storage.public_url), so a fresh one differs
+# on every call: the page, which polls every few seconds, would fetch every
+# image again on each redraw. One URL per stored key, renewed daily (they
+# live 7 days).
+_HEADSHOT_TTL = 24 * 3600
+_headshots: Dict[str, Any] = {}
+
+
+def headshot(character: Character, now: Optional[float] = None) -> Optional[str]:
+    """The character's headshot URL, or None when it has no art."""
+    from app.main import headshot_url  # app.main imports the routes
+
+    key = character.headshot_s3_key
+    if not key:
+        return None
+    now = time.time() if now is None else now
+    cached = _headshots.get(key)
+    if cached is None or now - cached[1] > _HEADSHOT_TTL:
+        cached = (headshot_url(character), now)
+        _headshots[key] = cached
+    return cached[0]
 
 
 def _dice(character: Character, *, spent: bool) -> List[Dict[str, Any]]:
@@ -79,12 +105,14 @@ def _dice(character: Character, *, spent: bool) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def _sides(db: Session, group: GamingGroup):
-    """``(encounter, pcs, npc links)``, each side in its standing order."""
+    """``(encounter, pcs, npc links, slots)``, each side in its standing
+    order; ``slots`` is where each card stands in the line (npcs.line_slots)."""
     encounter = npcs.active_encounter(db, group.id)
     pcs = npcs.in_standing_order(encounter, "pcs", visible_pcs(db, group))
     links = npcs.in_standing_order(encounter, "npcs", list(encounter.npcs) if encounter else [],
                                    id_of=lambda link: link.character_id)
-    return encounter, pcs, links
+    slots = npcs.line_slots(encounter, [pc.id for pc in pcs], [link.character_id for link in links])
+    return encounter, pcs, links, slots
 
 
 def _tn_known(link: Any, own_actions: List[EncounterAction]) -> bool:
@@ -119,10 +147,13 @@ def kakita_options(character: Character) -> Optional[Dict[str, bool]]:
     }
 
 
-def _public_pc(pc: Character, mine: bool, encounter: Optional[Encounter] = None) -> Dict[str, Any]:
+def _public_pc(pc: Character, mine: bool, encounter: Optional[Encounter] = None,
+               slot: int = 0) -> Dict[str, Any]:
     out = {
         "id": pc.id,
         "name": pc.name,
+        "headshot": headshot(pc),
+        "slot": slot,
         "light_wounds": pc.current_light_wounds or 0,
         "serious_wounds": pc.current_serious_wounds or 0,
         "action_dice": _dice(pc, spent=mine),
@@ -156,7 +187,7 @@ def public_state(db: Session, group: GamingGroup, mine: Optional[Set[int]] = Non
     (their own character) the whole action dice, spent ones included, so
     they can use them from the combat page."""
     own_pcs = mine or set()
-    encounter, pcs, links = _sides(db, group)
+    encounter, pcs, links, slots = _sides(db, group)
     actions = _actions(db, encounter)
     current = encounter.current_round if encounter else 0
     knowers = [pc for pc in pcs if knows_next_actions(pc)]
@@ -169,6 +200,10 @@ def public_state(db: Session, group: GamingGroup, mine: Optional[Set[int]] = Non
         out_npcs.append({
             "id": npc.id,
             "name": npc.name,
+            # Public on purpose (GM, 2026-11-29): the portrait players
+            # already see on the NPC's Obsidian Portal page.
+            "headshot": headshot(npc),
+            "slot": slots["npcs"][npc.id],
             "light_wounds": npc.current_light_wounds or 0,
             "serious_wounds": npc.current_serious_wounds or 0,
             "down": link.status != "fighting",
@@ -187,7 +222,7 @@ def public_state(db: Session, group: GamingGroup, mine: Optional[Set[int]] = Non
         "group": {"id": group.id, "name": group.name},
         "encounter": ({"name": encounter.name, "round": current, "phase": encounter.current_phase or 0}
                       if encounter else None),
-        "pcs": [_public_pc(pc, pc.id in own_pcs, encounter) for pc in pcs],
+        "pcs": [_public_pc(pc, pc.id in own_pcs, encounter, slots["pcs"][pc.id]) for pc in pcs],
         "npcs": out_npcs,
         # Who can strike whom, only while the GM shows the lines.
         "reach": (npcs.current_reach(encounter, [pc.id for pc in pcs], [link.character_id for link in links])
@@ -208,6 +243,7 @@ def _combatant(character: Character) -> Dict[str, Any]:
     return {
         "id": character.id,
         "name": character.name,
+        "headshot": headshot(character),
         "light_wounds": character.current_light_wounds or 0,
         "serious_wounds": character.current_serious_wounds or 0,
         "earth": character.ring_earth,
@@ -242,7 +278,7 @@ def _gm_action(action: EncounterAction, names: Dict[int, str]) -> Dict[str, Any]
 
 
 def gm_state(db: Session, group: GamingGroup) -> Dict[str, Any]:
-    encounter, pcs, links = _sides(db, group)
+    encounter, pcs, links, slots = _sides(db, group)
     names = {c.id: c.name for c in pcs}
     names.update({link.character_id: link.character.name for link in links})
     out_npcs = []
@@ -251,6 +287,7 @@ def gm_state(db: Session, group: GamingGroup) -> Dict[str, Any]:
         g = npc.npc_generation or {}
         out_npcs.append({
             **_combatant(npc),
+            "slot": slots["npcs"][npc.id],
             "status": link.status,
             "type": gen.npc_type_label(g.get("npc_type") or npcs._infer_type(npc)),
             "earned_xp": npc.earned_xp or 0,
@@ -267,7 +304,8 @@ def gm_state(db: Session, group: GamingGroup) -> Dict[str, Any]:
              "phase": encounter.current_phase or 0}
             if encounter else None
         ),
-        "pcs": [{**_combatant(pc), "weapon": list(weapon_for(encounter, pc.id) or []) or None,
+        "pcs": [{**_combatant(pc), "slot": slots["pcs"][pc.id],
+                 "weapon": list(weapon_for(encounter, pc.id) or []) or None,
                  "phase_abilities": phase_abilities(encounter, pc)} for pc in pcs],
         "npcs": out_npcs,
         "actions": [_gm_action(a, names) for a in _actions(db, encounter)],
