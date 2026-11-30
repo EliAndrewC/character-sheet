@@ -236,6 +236,7 @@ def test_public_view_shows_totals_but_not_how(page, page_anon, live_server_url):
         "id", "name", "light_wounds", "serious_wounds", "down",
         "spent_dice", "unknown_dice", "tn_to_be_hit", "impaired",
         "next_action",  # None unless a PC in the fight knows it (Kakita 3rd Dan, Kitsuki 4th Dan)
+        "headshot", "slot",  # its portrait and where it stands in the line (D48, D49)
     }
 
 
@@ -1307,3 +1308,14 @@ def test_gm_staggers_the_line_shoulder_to_shoulder(page, page_anon, live_server_
     page_anon.set_viewport_size({"width": 360, "height": 900})
     assert page_anon.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert _box(page_anon, f"pc-card-{pcs[2]}")["y"] < _box(page_anon, f"npc-card-{npcs[0]}")["y"]
+
+
+def test_the_npc_kebab_asks_obsidian_portal_for_a_headshot(page, live_server_url):
+    """"Headshot from Obsidian Portal" reaches the route and shows its answer.
+    The clicktest server has no gm-assistant, so the answer is that lookups
+    are off and the placeholder stays (the import itself: tests/test_npc_art.py)."""
+    gid = _group_with_pc(page, live_server_url, "PortraitPC")
+    npc_id = _start_fight_with_wave_men(page, live_server_url, gid)
+    _menu(page, npc_id, "npc-headshot-op")
+    expect(page.get_by_text("Obsidian Portal lookups are off")).to_be_visible()
+    assert page.locator(f'[data-testid="npc-headshot-{npc_id}"] img').count() == 0

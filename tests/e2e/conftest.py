@@ -156,9 +156,13 @@ def live_server_url():
         with open(log_path, "rb") as fh:
             return fh.read().decode(errors="replace")
 
-    # Wait for server to be ready
+    # Wait for server to be ready. A deadline, not a count: about 5 seconds
+    # was too short on a loaded dev container (the server came up a moment
+    # later and every test errored "Server failed to start" with an empty
+    # log). A server that exits is reported at once.
     base_url = f"http://127.0.0.1:{port}"
-    for _ in range(50):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and proc.poll() is None:
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.2):
                 break

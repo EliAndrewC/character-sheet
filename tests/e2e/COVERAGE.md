@@ -2269,7 +2269,7 @@ The combat page is public (design D27): the GM gets the tracker, everyone else t
 - [x] A page with a centered nav title (a group's pages) shows just "L7R" as the site name on a phone, so the two no longer overlap; the full name on wide screens and on pages without a title - `test_responsive.py::test_a_centered_nav_title_does_not_overlap_the_site_name_on_a_phone`
 - [x] Player view: a PC's kebab sits at the card's top right, after its wounds, on the name line (it used to sit halfway across) - `test_combat.py::test_player_view_kebab_sits_at_the_top_right`
 - [x] The line: the GM drags an NPC half a card down and it stands between two PCs, pushing the NPCs below it; it persists, players see the same line, and a phone still stacks the sides without overflow - `test_combat.py::test_gm_staggers_the_line_shoulder_to_shoulder`
-- [ ] NPC kebab "Headshot from Obsidian Portal" (and generate from an OP row) fetches the record's portrait - unit-tested only (`tests/test_npc_art.py`): the clicktest server has no gm-assistant to answer
+- [x] NPC kebab "Headshot from Obsidian Portal" posts to the route and shows its answer (the clicktest server has no gm-assistant: "lookups are off", placeholder kept); the import itself, and generate from an OP row, are unit-tested (`tests/test_npc_art.py`) - `test_combat.py::test_the_npc_kebab_asks_obsidian_portal_for_a_headshot`
 
 ## Server-made Rolls (mark: `server_rolls`; server-rolls-design; POST /characters/{id}/roll)
 
