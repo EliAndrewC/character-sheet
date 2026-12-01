@@ -196,7 +196,7 @@ class TestHouseholdWealth:
             knacks={"athletics": 4, "discern_honor": 4, "pontificate": 4},
         )
         status = compute_effective_status(data)
-        assert status.stipend == 225  # (10+5)^2
+        assert status.stipend == 100  # 10^2: Shosuro 4th Dan no longer raises the stipend
 
 
 class TestMerchantStipend:
@@ -225,7 +225,7 @@ class TestMerchantStipend:
             knacks={"athletics": 4, "discern_honor": 4, "pontificate": 4},
         )
         status = compute_effective_status(data)
-        assert status.stipend == 81  # (4+5)^2
+        assert status.stipend == 16  # 4^2: Shosuro 4th Dan no longer raises the stipend
 
 
 class TestStipendModifiers:

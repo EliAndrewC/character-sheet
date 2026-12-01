@@ -24,7 +24,7 @@
 > Rank considered 5.0 higher for stipend (4th Dan technique mentions this).
 
 **Status:** BUG FIXED. Now gated behind 4th Dan (dan >= 4) in `status.py`.
-- `app/services/status.py` adds +5 to stipend rank when school is "merchant" or "shosuro_actor".
+- `app/services/status.py` adds +5 to stipend rank when school is "merchant" (Shosuro Actor 4th Dan had the same bonus until the GM replaced it on 2026-12-01).
 - The bonus is now correctly gated behind 4th Dan (dan >= 4).
 
 **Implementation:** `app/services/status.py`.

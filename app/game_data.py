@@ -1841,7 +1841,7 @@ _SCHOOLS_LIST: List[School] = [
                 "Each adventure you get 2X free raises, where X is your sincerity skill, which may be spent after seeing your roll on acting, heraldry, sincerity, sneaking, attack, and wound checks.  You may not spend more than X of these free raises on a single roll."
             ),
             4: (
-                "Raise your current and maximum Air by 1.  Raising your Air now costs 5 fewer XP.  Your Rank is considered 5.0 higher for the purpose of calculating your stipend."
+                "Raise your current and maximum Air by 1.  Raising your Air now costs 5 fewer XP.  You are always considered to have spent an action die on movement, and you may move between opponents once per round without generating provoked attacks against you."
             ),
             5: (
                 "Add your lowest three dice to non-initiative rolls.  (Some dice may be counted twice.)"
@@ -2707,7 +2707,7 @@ _CAMPAIGN_ADVANTAGES_LIST: List[Advantage] = [
         "campaign with 25 koku and expect to gain another 25 koku per season (next disbursed "
         "around the summer solstice)."
         "\n\n"
-        "If you are a Merchant or Shosuro Actor at 4th Dan or above, your stipend rank is "
+        "If you are a Merchant at 4th Dan or above, your stipend rank is "
         "15 (225 koku/year) instead.",
     ),
     Advantage(

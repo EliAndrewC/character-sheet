@@ -106,11 +106,12 @@ def compute_effective_status(
 
     knacks = character_data.get("knacks", {}) or {}
     dan = compute_dan(knacks) if knacks else 0
-    if school in ("merchant", "shosuro_actor") and dan >= 4:
+    # Shosuro Actor 4th Dan used to carry the same +5; the GM replaced it
+    # (rules commit 66fed2f, 2026-12-01). Don't re-add it.
+    if school == "merchant" and dan >= 4:
         stipend_rank += 5
-        school_name = "Merchant" if school == "merchant" else "Shosuro Actor"
         status.stipend_modifiers.append({
-            "source": f"{school_name} (4th Dan)",
+            "source": "Merchant (4th Dan)",
             "detail": "+5 stipend rank",
         })
 

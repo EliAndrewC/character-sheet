@@ -19,18 +19,6 @@
 
 ---
 
-## Stipend Bonus
-
-> Rank considered 5.0 higher for stipend (4th Dan technique mentions this).
-
-**Status:** BUG FIXED. Now gated behind 4th Dan (dan >= 4) in `status.py`.
-- `app/services/status.py` adds +5 to stipend rank when school is "merchant" or "shosuro_actor".
-- The bonus is now correctly gated behind 4th Dan (dan >= 4).
-
-**Implementation:** `app/services/status.py`.
-
----
-
 ## 1st Dan
 
 > Roll one extra die on attack, sincerity, and wound checks.
@@ -66,15 +54,12 @@
 
 ## 4th Dan
 
-> Raise your current and maximum Air by 1.  Raising your Air now costs 5 fewer XP.  Your Rank is considered 5.0 higher for the purpose of calculating your stipend.
+> Raise your current and maximum Air by 1.  Raising your Air now costs 5 fewer XP.  You are always considered to have spent an action die on movement, and you may move between opponents once per round without generating provoked attacks against you.
 
-**Status:** Fully implemented.
+**Status:** Fully implemented (the movement clause is reference text only).
 - Ring raise (+1 Air, cost discount, max increase to 7) is fully implemented via `enforceFourthDanRing()` in the editor and `calculate_ring_xp()` server-side.
-- Stipend +5 rank is implemented in `status.py` (see Stipend Bonus section above).
-- The stipend bonus is now correctly gated behind 4th Dan (dan >= 4).
-
-**Questions (ANSWERED):**
-- Should the stipend +5 be gated behind 4th Dan? **YES.** The stipend bonus is a 4th Dan technique and should only apply at 4th Dan+. This has been fixed.
+- Movement / provoked attacks: no implementation needed (GM, 2026-12-01). The app does not model movement or provoked attacks.
+- **Removed 2026-12-01 (rules commit 66fed2f):** the old "Rank considered 5.0 higher for stipend" clause. `app/services/status.py` now gives the +5 stipend rank to the Merchant 4th Dan only; `tests/test_effective_status.py` pins that a 4th Dan Shosuro gets no bonus.
 
 ---
 
