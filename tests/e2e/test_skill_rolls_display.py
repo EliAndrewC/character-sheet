@@ -1,5 +1,7 @@
 """E2E: Skill roll display on character sheet — advantage bonuses, synergies, disadvantage notes."""
 
+import re
+
 from tests.e2e.helpers import select_school, click_plus, apply_changes, start_new_character
 import pytest
 
@@ -197,7 +199,9 @@ def test_sincerity_honor_says_on_open_rolls(page, live_server_url):
     """Sincerity's honor bonus is annotated as 'on open rolls' rather than flat."""
     _create_char_with_skills(page, live_server_url,
                               skills={"sincerity": 1}, name="Sincerity Honor")
-    assert "from Honor on open rolls" in page.text_content("body")
+    # With its number: it is not in the formula, so "(from Honor on open
+    # rolls)" alone hid how much it is (character 20, 2026-11-30).
+    assert re.search(r"\+\d+ from Honor on open rolls", page.text_content("body"))
 
 
 def test_unskilled_precepts_shows_honor_and_note(page, live_server_url):

@@ -56,10 +56,13 @@ class RollResult:
         "+N " (since N is already in the dice formula) so e.g. ``+5 from
         Charming`` becomes ``from Charming``. With two or more bonuses, every
         "+N from ..." stays intact so the player can see each contribution.
+        Only when N IS the formula's flat bonus: a conditional bonus (Sincerity's
+        "+4 from Honor on open rolls") is not in the formula, so it keeps its N.
         """
         parts = list(self.tooltip_lines[1:])
-        if len(parts) == 1:
-            parts[0] = re.sub(r"^\+\d+ from ", "from ", parts[0])
+        lone = re.match(r"^\+(\d+) from ", parts[0]) if len(parts) == 1 else None
+        if lone and int(lone.group(1)) == self.flat_bonus:
+            parts[0] = "from " + parts[0][lone.end():]
         return ", ".join(parts)
 
 

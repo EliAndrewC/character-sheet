@@ -92,3 +92,17 @@ class TestRankLockedXP:
         data = make_character_data(rank=9.0, rank_locked=True, starting_xp=150)
         result = calculate_total_xp(data)
         assert result["rank"] == 0
+
+
+class TestParenthetical:
+    def test_a_lone_bonus_in_the_formula_drops_its_number(self):
+        """``4k3 + 5 (from Charming)``: the 5 is already in the formula."""
+        result = compute_skill_roll("etiquette", make_character_data(skills={"etiquette": 1}, advantages=["charming"]))
+        assert result.parenthetical == "from Charming"
+
+    def test_a_lone_conditional_bonus_keeps_its_number(self):
+        """Sincerity's Honor bonus is not in the formula (open rolls only), so
+        ``4k3 (from Honor on open rolls)`` hid the +4 (character 20)."""
+        result = compute_skill_roll("sincerity", make_character_data(skills={"sincerity": 2}, honor=2.0))
+        assert result.flat_bonus == 0
+        assert result.parenthetical == "+4 from Honor on open rolls"
